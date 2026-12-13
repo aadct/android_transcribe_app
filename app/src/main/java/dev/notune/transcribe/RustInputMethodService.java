@@ -498,6 +498,15 @@ public class RustInputMethodService extends InputMethodService {
     private native void stopRecording();
     private native void cancelRecording();
 
+    // Called from Rust (monitor thread) when trailing silence is detected.
+    public void onAutoStop() {
+        mainHandler.post(() -> {
+            if (isRecording) {
+                finishCapture();
+            }
+        });
+    }
+
     // Called from Rust
     public void onStatusUpdate(String status) {
         mainHandler.post(() -> {
