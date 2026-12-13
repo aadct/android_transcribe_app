@@ -27,6 +27,9 @@
     <string name="setting_auto_record">Auto-start recording</string>
     <string name="setting_auto_record_desc">Automatically begin recording when the keyboard opens</string>
 
+    <string name="setting_switch_back">Return to the previous keyboard</string>
+    <string name="setting_switch_back_desc">Switch back automatically after text is inserted</string>
+
     <string name="setting_select_transcription">Select transcription</string>
     <string name="setting_select_transcription_desc">Highlight transcribed text so it can be deleted with a single backspace</string>
 
@@ -64,9 +67,12 @@
     <string name="models_import_bad_body">Please select a .gguf model file for transcribe.cpp. Tap “Where to get models” for download links.</string>
     <string name="models_links">Where to get models</string>
     <string name="models_links_title">Model downloads (open in browser)</string>
+    <string name="model_desc_gigaam_v4_q8">Russian &amp; English with punctuation; highest accuracy</string>
+    <string name="model_desc_gigaam_v4_q6">Russian &amp; English with punctuation; smaller and faster</string>
     <string name="model_desc_parakeet110m">English only, small and fast</string>
     <string name="model_desc_sensevoice">English, Chinese, Cantonese, Japanese, Korean; fast</string>
     <string name="model_desc_whisper_small">99 languages, compact; translates to English</string>
+    <string name="model_desc_cohere_nano">14 languages incl. Chinese, Japanese, Korean, Vietnamese, Arabic; fast and accurate</string>
     <string name="model_desc_nemotron">40 languages incl. Chinese, Japanese, Korean, Arabic, Hindi; with punctuation</string>
     <string name="model_desc_parakeet_v3_q8">Parakeet TDT 0.6B v3 at higher precision</string>
     <string name="model_desc_whisper_turbo">99 languages, most accurate in this list; can\'t translate</string>

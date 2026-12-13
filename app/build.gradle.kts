@@ -18,8 +18,8 @@ android {
         applicationId = "dev.notune.transcribe"
         minSdk = 26
         targetSdk = 36
-        versionCode = 23
-        versionName = "0.2.3"
+        versionCode = 24
+        versionName = "0.2.4"
         ndk {
             abiFilters += targetAbis
         }
@@ -102,6 +102,8 @@ if (!isBundle) {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
+
     // Material Components (Material 3 / Material You). Pulls in AppCompat.
     implementation("com.google.android.material:material:1.12.0")
 

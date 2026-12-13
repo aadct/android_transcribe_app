@@ -1,10 +1,19 @@
-# Offline Voice Input (Android)
+# Offline Voice Input (Android) — GigaAM-v4 & Auto-Return Fork
+
+> **Fork of [notune/android_transcribe_app](https://github.com/notune/android_transcribe_app)** (`MIT License`).  
+> Keeps `applicationId = dev.notune.transcribe` for compatibility with **FUTO Keyboard**'s `privacyWhitelist` (uninstall the upstream APK before installing this fork, as signing keys differ).
+>
+> ### What's new in this fork (`v0.2.4`)
+> - **Upgraded STT engine to [`transcribe-cpp 0.6.0`](https://github.com/handy-computer/transcribe.cpp/releases/tag/v0.6.0):** adds support for **`GigaAM-v4 E2E`** (`RU + EN` with automatic punctuation and strong IT-terminology accuracy) and **Cohere Transcribe 2 Nano**.
+> - **Auto-return to previous keyboard (based on PR [#117](https://github.com/notune/android_transcribe_app/pull/117)):** automatically switches back to FUTO Keyboard (or your previous IME) once dictated text is confirmed inserted, with a toggle in Settings and safe draft preservation on failed writes.
+> - **In-app `GigaAM-v4` download links:** added `GigaAM v4 E2E RNN-T` (`Q8_0` 255 MB and `Q6_K` 198 MB, MIT-licensed [`handy-computer/gigaam-v4-e2e-rnnt-gguf`](https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf)) to *Where to get models*.
+> - **Light APK (`~10 MB`):** ships without a bundled 485 MB Parakeet model; import any `.gguf` model in a couple of taps.
 
 An offline, privacy-focused speech-to-text tool for Android, built with Rust. Tap the microphone on the keyboard you already use — your speech is transcribed entirely on-device and typed into any app. Also includes live subtitles and an optional dedicated voice keyboard.
 
 [<img src="https://i.ibb.co/q0mdc4Z/get-it-on-github.png"
 alt="Get it on GitHub"
-height="80">](https://github.com/notune/android_transcribe_app/releases/latest)
+height="80">](https://github.com/aadct/android_transcribe_app/releases/latest)
 [<img src="https://play.google.com/intl/en_us/badges/images/generic/en-play-badge.png"
 alt="Get it on Google Play"
 height="80">](https://play.google.com/store/apps/details?id=dev.notune.transcribe)

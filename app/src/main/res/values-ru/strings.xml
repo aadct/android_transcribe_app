@@ -26,6 +26,9 @@
     <string name="setting_auto_record">Автозапуск записи</string>
     <string name="setting_auto_record_desc">Автоматически начинать запись при открытии клавиатуры</string>
 
+    <string name="setting_switch_back">Возврат к предыдущей клавиатуре</string>
+    <string name="setting_switch_back_desc">Автоматически возвращаться к прошлой клавиатуре после вставки текста</string>
+
     <string name="setting_select_transcription">Выделять транскрипцию</string>
     <string name="setting_select_transcription_desc">Выделять расшифрованный текст, чтобы его можно было удалить одним нажатием Backspace</string>
 
@@ -48,9 +51,12 @@
     <string name="models_section">Речевая модель</string>
     <string name="models_active_section">Активная модель</string>
     <string name="models_builtin_sub">Встроена в приложение · 25 европейских языков</string>
+    <string name="model_desc_gigaam_v4_q8">Русский и английский с пунктуацией; максимальная точность</string>
+    <string name="model_desc_gigaam_v4_q6">Русский и английский с пунктуацией; компактнее и быстрее</string>
     <string name="model_desc_parakeet110m">Только английский, маленькая и быстрая</string>
     <string name="model_desc_sensevoice">Английский, китайский, кантонский, японский, корейский; быстрая</string>
     <string name="model_desc_whisper_small">99 языков, компактная; переводит на английский</string>
+    <string name="model_desc_cohere_nano">14 языков, включая китайский, японский, корейский, вьетнамский, арабский; быстрая и точная</string>
     <string name="model_desc_nemotron">40 языков, вкл. китайский, японский, корейский, арабский, хинди; с пунктуацией</string>
     <string name="model_desc_parakeet_v3_q8">Parakeet TDT 0.6B v3 с более высокой точностью</string>
     <string name="model_desc_whisper_turbo">99 языков, самая точная в этом списке; не переводит</string>
