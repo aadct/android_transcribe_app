@@ -15,7 +15,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "dev.notune.transcribe"
+        applicationId = (project.findProperty("appId") as String?)
+            ?.takeIf { it.isNotBlank() } ?: "dev.notune.transcribe"
         minSdk = 26
         targetSdk = 36
         versionCode = 25

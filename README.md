@@ -1,7 +1,9 @@
 # Offline Voice Input (Android) — GigaAM-v4 & Auto-Return Fork
 
 > **Fork of [notune/android_transcribe_app](https://github.com/notune/android_transcribe_app)** (`MIT License`).  
-> Keeps `applicationId = dev.notune.transcribe` for compatibility with **FUTO Keyboard**'s `privacyWhitelist` (uninstall the upstream APK before installing this fork, as signing keys differ).
+> Two APK variants are provided in Releases:
+> - **`*-aadct.apk` (`dev.aadct.transcribe`)** — recommended for most users: installs cleanly without Google Play Protect's "fake app" warning and can sit alongside the original app.
+> - **`*-notune.apk` (`dev.notune.transcribe`)** — keeps the original package ID for **FUTO Keyboard**'s `privacyWhitelist` (uninstall the upstream APK before installing, as signing keys differ).
 >
 > ### What's new in this fork (`v0.2.4`)
 > - **Upgraded STT engine to [`transcribe-cpp 0.6.0`](https://github.com/handy-computer/transcribe.cpp/releases/tag/v0.6.0):** adds support for **`GigaAM-v4 E2E`** (`RU + EN` with automatic punctuation and strong IT-terminology accuracy) and **Cohere Transcribe 2 Nano**.
