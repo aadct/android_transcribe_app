@@ -375,7 +375,7 @@ public class RustInputMethodService extends InputMethodService {
                     audioPauser.request(this);
                     pauseAudioActive = true;
                 }
-                startRecording();
+                startRecording(isAutoStopEnabled());
                 updateRecordButtonUI(true);
             }
         }
