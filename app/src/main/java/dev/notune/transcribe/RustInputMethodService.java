@@ -253,7 +253,7 @@ public class RustInputMethodService extends InputMethodService {
                         audioPauser.request(this);
                         pauseAudioActive = true;
                     }
-                    startRecording();
+                    startRecording(isAutoStopEnabled());
                     updateRecordButtonUI(true);
                 }
             });
@@ -494,7 +494,7 @@ public class RustInputMethodService extends InputMethodService {
     // Native methods
     private native void initNative(RustInputMethodService service);
     private native void cleanupNative(RustInputMethodService self);
-    private native void startRecording();
+    private native void startRecording(boolean autoStop);
     private native void stopRecording();
     private native void cancelRecording();
 
@@ -503,6 +503,10 @@ public class RustInputMethodService extends InputMethodService {
         mainHandler.post(() -> {
             Log.d(TAG, "Status: " + status);
             lastStatus = status;
+            if (isRecording && status != null
+                    && (status.contains("Transcribing") || status.contains("Processing"))) {
+                updateRecordButtonUI(false);
+            }
             updateUiState();
             if (pendingSwitchBack && status.startsWith("Error")) {
                 finishSwitchBack(false);
@@ -616,8 +620,8 @@ public class RustInputMethodService extends InputMethodService {
                 KeyboardReturnPolicy.classifyInsertion(
                         commitReturned, false, before, after, committed);
         if (result == KeyboardReturnPolicy.InsertionResult.POSSIBLY_SENT) {
-            Log.w(TAG, "Editor did not confirm transcribed text");
-            return result;
+            Log.d(TAG, "Editor snapshot not updated synchronously; treating commitText=true as accepted");
+            return KeyboardReturnPolicy.InsertionResult.ACCEPTED;
         }
         if (result == KeyboardReturnPolicy.InsertionResult.NOT_SENT) {
             return result;
@@ -728,5 +732,9 @@ public class RustInputMethodService extends InputMethodService {
     /** "Record in background" is default ON; the marker file is the opt-out. */
     private boolean isStopOnHideEnabled() {
         return new File(getFilesDir(), "stop_on_hide").exists();
+    }
+
+    private boolean isAutoStopEnabled() {
+        return new File(getFilesDir(), "auto_stop").exists();
     }
 }

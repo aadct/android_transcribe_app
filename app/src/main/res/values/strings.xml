@@ -97,7 +97,7 @@
     <string name="btn_download_recommended">Download recommended model (485 MB)</string>
     <string name="btn_add_model">Add a speech model</string>
     <string name="models_desc_no_builtin">Import any transcribe.cpp GGUF model you\'ve downloaded. The app stays fully offline; downloads happen in your browser.</string>
-    <string name="model_desc_recommended">Recommended · 25 European languages, fast and accurate</string>
+    <string name="model_desc_recommended">Recommended · Russian &amp; English with punctuation, fast and accurate</string>
     <string name="voice_status_need_model">A speech model is needed before voice input can work.</string>
     <string name="no_model_short">No speech model installed. Open Offline Voice Input to add one.</string>
     <string name="voice_no_model">No speech model installed yet. Tap here to add one.</string>

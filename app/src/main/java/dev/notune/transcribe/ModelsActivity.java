@@ -80,8 +80,6 @@ public class ModelsActivity extends AppCompatActivity {
     }
 
     private static final ModelLink[] MODEL_LINKS = {
-            new ModelLink("GigaAM v4 E2E RNN-T (Q8_0)", R.string.model_desc_gigaam_v4_q8, "255 MB",
-                    "https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf/resolve/main/gigaam-v4-e2e-rnnt-Q8_0.gguf"),
             new ModelLink("GigaAM v4 E2E RNN-T (Q6_K)", R.string.model_desc_gigaam_v4_q6, "198 MB",
                     "https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf/resolve/main/gigaam-v4-e2e-rnnt-Q6_K.gguf"),
             new ModelLink("Parakeet TDT 110M", R.string.model_desc_parakeet110m, "135 MB",

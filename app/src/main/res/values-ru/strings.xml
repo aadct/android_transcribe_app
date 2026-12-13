@@ -92,7 +92,7 @@
     <string name="btn_download_recommended">Скачать рекомендуемую модель (485 МБ)</string>
     <string name="btn_add_model">Добавить речевую модель</string>
     <string name="models_desc_no_builtin">Импортируйте любую скачанную модель GGUF для transcribe.cpp. Приложение остаётся полностью офлайн; загрузки выполняются в браузере.</string>
-    <string name="model_desc_recommended">Рекомендуется · 25 европейских языков, быстрая и точная</string>
+    <string name="model_desc_recommended">Рекомендуется · Русский и английский с пунктуацией, быстрая и точная</string>
     <string name="voice_status_need_model">Для голосового ввода нужна речевая модель.</string>
     <string name="no_model_short">Речевая модель не установлена. Откройте Offline Voice Input, чтобы добавить её.</string>
     <string name="voice_no_model">Речевая модель ещё не установлена. Нажмите здесь, чтобы добавить её.</string>
