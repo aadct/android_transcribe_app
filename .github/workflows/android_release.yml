@@ -116,15 +116,17 @@ jobs:
       with:
         name: Release v${{ env.VERSION_NAME }}-gigaam
         body: |
-          Light APKs (~10 MB) for `aadct/android_transcribe_app`:
-          - **`*-aadct.apk`** (`dev.aadct.transcribe`) — clean install without Google Play Protect warning; can be installed alongside the upstream app.
-          - **`*-notune.apk`** (`dev.notune.transcribe`) — keeps the original package ID for FUTO Keyboard's `privacyWhitelist` (uninstall upstream first).
+          Light APKs (~10 MB, zero `INTERNET` permission, `MIT` license) for `aadct/android_transcribe_app`:
+          - **`*-aadct.apk`** (`dev.aadct.transcribe`) — recommended: clean install without Google Play Protect warning; can sit alongside the original app.
+          - **`*-notune.apk`** (`dev.notune.transcribe`) — keeps the original package ID for FUTO Keyboard's `privacyWhitelist` (uninstall upstream first; signing keys differ).
 
-          What's included:
-          - `transcribe-cpp 0.6.0` (**GigaAM-v4 E2E** RU+EN & Cohere Transcribe 2 Nano)
-          - Auto-stop after ~2s silence in the voice keyboard (`auto_stop`)
-          - Auto-return to previous keyboard (e.g. FUTO Keyboard) after dictation, including async browsers
-          - **GigaAM-v4 E2E RNN-T (`Q8_0` 255 MB)** set as recommended model
+          What's new in `v0.3.0-gigaam`:
+          - **Offline Recorder & Synced Notes:** one-tap 16 kHz mono WAV recording (Start / Pause / Stop), live draft transcription during recording, clean final pass on stop (e.g. `GigaAM-v4 E2E` with punctuation/casing), editable titles, search, delete with confirmation.
+          - **Karaoke Playback & Tap-to-Seek:** built-in player (`±5s`, `SeekBar`, speed `1x–2x`), tap any word/segment to jump audio directly to its timestamp, automatic fallback from engine word/token/segment timestamps to adaptive energy-VAD segments.
+          - **Export & Share:** `.txt`, `.md` (with timestamps), and `.srt` subtitles via `FileProvider` (zero extra permissions).
+          - **GigaAM-v4 `Q4_K_M` (144 MB, MIT):** added to *Where to get models* alongside `Q6_K` (198 MB) and `Q8_0` (255 MB).
+          - **Keyboard & UX improvements (MIT re-impl):** double-tap switch-keyboard immediate exit, spacebar slide cursor move, backspace slide-left word delete, `select_transcription` browser overwrite guard, and instant model-status refresh.
+          - **Preserved fork features:** `transcribe-cpp 0.6.0`, `auto_stop` (~2s silence) in voice IME, auto-return to previous keyboard (including async browsers).
         files: |
           android_transcribe_app_v${{ env.VERSION_NAME }}-gigaam-aadct.apk
           android_transcribe_app_v${{ env.VERSION_NAME }}-gigaam-notune.apk
