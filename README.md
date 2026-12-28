@@ -1,27 +1,28 @@
-# Offline Voice Input (Android) — GigaAM-v4 & Auto-Return Fork
+# Offline Voice Input (Android) — GigaAM-v4, Auto-Return & Recorder Fork
 
-> **Fork of [notune/android_transcribe_app](https://github.com/notune/android_transcribe_app)** (`MIT License`).  
+> **Fork of [notune/android_transcribe_app](https://github.com/notune/android_transcribe_app)** (forked from `v0.2.3`, **`MIT License`**).  
+> Note: starting with `v1.0.0` (2026-12-22), upstream `notune/android_transcribe_app` switched from `MIT` to **`Apache-2.0`** and is listed in `fdroid/fdroiddata`. **This fork remains strictly `MIT`** — no `Apache-2.0` code or translations were copied from upstream `v1.0.0`–`v1.0.3`.
+>
 > Two APK variants are provided in Releases:
 > - **`*-aadct.apk` (`dev.aadct.transcribe`)** — recommended for most users: installs cleanly without Google Play Protect's "fake app" warning and can sit alongside the original app.
 > - **`*-notune.apk` (`dev.notune.transcribe`)** — keeps the original package ID for **FUTO Keyboard**'s `privacyWhitelist` (uninstall the upstream APK before installing, as signing keys differ).
 >
-> ### What's new in this fork (`v0.2.4`)
-> - **Upgraded STT engine to [`transcribe-cpp 0.6.0`](https://github.com/handy-computer/transcribe.cpp/releases/tag/v0.6.0):** adds support for **`GigaAM-v4 E2E`** (`RU + EN` with automatic punctuation and strong IT-terminology accuracy) and **Cohere Transcribe 2 Nano**.
-> - **Auto-return to previous keyboard (based on PR [#117](https://github.com/notune/android_transcribe_app/pull/117)):** automatically switches back to FUTO Keyboard (or your previous IME) once dictated text is confirmed inserted, with a toggle in Settings and safe draft preservation on failed writes.
-> - **In-app `GigaAM-v4` download links:** added `GigaAM v4 E2E RNN-T` (`Q8_0` 255 MB and `Q6_K` 198 MB, MIT-licensed [`handy-computer/gigaam-v4-e2e-rnnt-gguf`](https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf)) to *Where to get models*.
-> - **Light APK (`~10 MB`):** ships without a bundled 485 MB Parakeet model; import any `.gguf` model in a couple of taps.
+> ### What's new in this fork (`v0.3.0`)
+> - **Offline Recorder & Synced Notes:** 1-tap `Start / Pause / Resume / Stop` saving 16 kHz mono WAV locally (zero `INTERNET` permission), live draft preview, final timestamped pass via `transcribe-cpp 0.6.0` (word/token timestamps with adaptive energy-VAD segment fallback), karaoke playback (`1x`–`2x`, `±5s`, tap-to-seek), local search, and `.txt` / `.md` / `.srt` export via `FileProvider`.
+> - **`GigaAM-v4` models (MIT):** added **`GigaAM v4 E2E RNN-T (Q4_K_M)`** (~144 MB, following upstream PR [#159](https://github.com/notune/android_transcribe_app/pull/159)) alongside `Q6_K` (198 MB) and recommended `Q8_0` (255 MB) from [`handy-computer/gigaam-v4-e2e-rnnt-gguf`](https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf).
+> - **IME improvements (clean MIT re-implementation):** `auto_stop` after ~2s silence, auto-return to previous keyboard (including async browsers), double-tap switch-back to exit immediately, horizontal slide on spacebar (cursor movement), horizontal slide left on backspace (word selection/delete), and Firefox `select_transcription` second-dictation overwrite guard.
+> - **Upgraded STT engine to [`transcribe-cpp 0.6.0`](https://github.com/handy-computer/transcribe.cpp/releases/tag/v0.6.0)** and **light dual APKs (`~10 MB`)** without a bundled 485 MB Parakeet model.
 
-An offline, privacy-focused speech-to-text tool for Android, built with Rust. Tap the microphone on the keyboard you already use — your speech is transcribed entirely on-device and typed into any app. Also includes live subtitles and an optional dedicated voice keyboard.
+An offline, privacy-focused speech-to-text tool for Android, built with Rust. Tap the microphone on the keyboard you already use — your speech is transcribed entirely on-device and typed into any app. Also includes an offline recorder with synced notes, live subtitles, and an optional dedicated voice keyboard.
 
 [<img src="https://i.ibb.co/q0mdc4Z/get-it-on-github.png"
 alt="Get it on GitHub"
 height="80">](https://github.com/aadct/android_transcribe_app/releases/latest)
-[<img src="https://play.google.com/intl/en_us/badges/images/generic/en-play-badge.png"
-alt="Get it on Google Play"
-height="80">](https://play.google.com/store/apps/details?id=dev.notune.transcribe)
 [<img src=".github/badges/get-it-on-obtainium.png"
 alt="Get it on Obtainium"
-height="80">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22dev.notune.transcribe%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fnotune%2Fandroid_transcribe_app%22%2C%22author%22%3A%22notune%22%2C%22name%22%3A%22Offline%20Voice%20Input%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22fdroid%5C%22%2C%5C%22invertAPKFilter%5C%22%3Atrue%7D%22%7D)
+height="80">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22dev.aadct.transcribe%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Faadct%2Fandroid_transcribe_app%22%2C%22author%22%3A%22aadct%22%2C%22name%22%3A%22Offline%20Voice%20Input%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22aadct%5C%22%7D%22%7D)
+
+> Looking for the original upstream app? [Offline Voice Input on Google Play](https://play.google.com/store/apps/details?id=dev.notune.transcribe) (upstream `notune/android_transcribe_app`, `dev.notune.transcribe`, Apache-2.0).
 
 ## Features
 
@@ -77,14 +78,16 @@ Tap **Start Live Subtitles** and choose *Share entire screen* to get real-time, 
 **Advanced: skip the screen-capture dialog.** Android shows a "Start recording or casting?" consent dialog every time subtitles start. You can pre-approve it once via adb — after that, subtitles start instantly and the setting survives reboots (USB debugging can be turned off again afterwards):
 
 ```bash
-adb shell appops set --user 0 dev.notune.transcribe PROJECT_MEDIA allow
+adb shell appops set --user 0 dev.aadct.transcribe PROJECT_MEDIA allow
 ```
 
 To undo it:
 
 ```bash
-adb shell appops set --user 0 dev.notune.transcribe PROJECT_MEDIA default
+adb shell appops set --user 0 dev.aadct.transcribe PROJECT_MEDIA default
 ```
+
+*(Replace `dev.aadct.transcribe` with `dev.notune.transcribe` if you installed the `*-notune.apk` variant.)*
 
 This relies on the undocumented `PROJECT_MEDIA` app-op; on some OEM builds it may not work or may get reset by the system — the normal dialog remains the fallback. The same instructions are shown in-app under *Skip the permission dialog (advanced)*.
 
@@ -189,4 +192,4 @@ The built-in Parakeet TDT GGUF model (~485 MB) is automatically downloaded from 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) — this fork stays strictly MIT (forked from upstream `v0.2.3`). Upstream `notune/android_transcribe_app` relicensed to Apache-2.0 starting with `v1.0.0` (2026-12-22).
