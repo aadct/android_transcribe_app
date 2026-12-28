@@ -1162,7 +1162,9 @@ fn finish_active_session(transcribe_now: bool, cancel: bool) {
     let _ = patch_wav_header(&session.wav_path, total_samples);
 
     if transcribe_now {
-        if let (Some(jvm), Some(target)) = (jvm, target) {
+        if let (Some(j), Some(t)) = (&jvm, &target) {
+            let jvm = j.clone();
+            let target = t.clone();
             let note_dir = session.note_dir;
             let note_id = session.note_id;
             let title = session.title;

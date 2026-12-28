@@ -673,7 +673,7 @@ public class RustInputMethodService extends InputMethodService {
                 updateRecordButtonUI(false);
             }
             updateUiState();
-            if (pendingSwitchBack && status.startsWith("Error")) {
+            if (pendingSwitchBack && status != null && status.startsWith("Error")) {
                 finishSwitchBack(false);
             }
             if (status != null && status.startsWith("Error")) {
