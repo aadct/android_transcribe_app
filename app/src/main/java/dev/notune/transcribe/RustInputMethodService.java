@@ -264,7 +264,9 @@ public class RustInputMethodService extends InputMethodService {
                         }
                         backspaceSliding = false;
                         backspaceSelectedChars = 0;
+                        backspaceAnchorEnd = -1;
                         backspaceTextBefore = null;
+                        backspaceSetSelectionOk = false;
                         return true;
                     case MotionEvent.ACTION_CANCEL:
                         mainHandler.removeCallbacks(backspaceRepeatRunnable);
@@ -280,7 +282,9 @@ public class RustInputMethodService extends InputMethodService {
                         }
                         backspaceSliding = false;
                         backspaceSelectedChars = 0;
+                        backspaceAnchorEnd = -1;
                         backspaceTextBefore = null;
+                        backspaceSetSelectionOk = false;
                         return true;
                 }
                 return false;

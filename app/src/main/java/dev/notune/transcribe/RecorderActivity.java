@@ -48,7 +48,9 @@ public class RecorderActivity extends AppCompatActivity implements RecorderNativ
     private final AudioFocusPauser audioPauser = new AudioFocusPauser();
     private boolean pauseAudioActive = false;
     private boolean isPaused = false;
+    private static final long PRIMARY_DEBOUNCE_MS = 400L;
     private boolean pendingStartAfterPermission = false;
+    private long lastPrimaryClickMs = 0L;
     private String draftCommitted = "";
     private String draftPartial = "";
     private String currentQuery = "";
@@ -77,6 +79,11 @@ public class RecorderActivity extends AppCompatActivity implements RecorderNativ
         emptyText = findViewById(R.id.txt_notes_empty);
 
         primaryButton.setOnClickListener(v -> {
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - lastPrimaryClickMs < PRIMARY_DEBOUNCE_MS) {
+                return;
+            }
+            lastPrimaryClickMs = now;
             if (RecorderNative.INSTANCE.isActive()) {
                 stopAndOpenDetail();
             } else {
@@ -156,6 +163,9 @@ public class RecorderActivity extends AppCompatActivity implements RecorderNativ
         boolean active = RecorderNative.INSTANCE.isActive();
         if (active) {
             activeNoteId = RecorderNative.INSTANCE.getActiveNoteId();
+        } else {
+            isPaused = false;
+            activeNoteId = "";
         }
         updateRecorderControls(active, active && isPaused);
     }
@@ -382,6 +392,7 @@ public class RecorderActivity extends AppCompatActivity implements RecorderNativ
 
     @Override
     public void onRecorderDraft(String committed, String partial) {
+        if (!RecorderNative.INSTANCE.isActive()) return;
         draftCommitted = committed;
         draftPartial = partial;
         StringBuilder sb = new StringBuilder(draftCommitted);

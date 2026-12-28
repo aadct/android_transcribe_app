@@ -14,6 +14,7 @@
 //!   writes `transcript.json` + `meta.json` atomically so exiting the UI never
 //!   corrupts a note.
 
+use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -68,6 +69,7 @@ struct RecorderGlobal {
     target_ref: Option<GlobalRef>,
     root_dir: Option<PathBuf>,
     active: Option<ActiveSession>,
+    finalizing_notes: HashSet<String>,
 }
 
 static STATE: Lazy<Mutex<RecorderGlobal>> = Lazy::new(|| {
@@ -76,8 +78,25 @@ static STATE: Lazy<Mutex<RecorderGlobal>> = Lazy::new(|| {
         target_ref: None,
         root_dir: None,
         active: None,
+        finalizing_notes: HashSet::new(),
     })
 });
+
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn try_begin_finalizing(note_id: &str) -> bool {
+    let mut g = STATE.lock().unwrap_or_else(|p| p.into_inner());
+    g.finalizing_notes.insert(note_id.to_string())
+}
+
+struct FinalizingGuard(String);
+
+impl Drop for FinalizingGuard {
+    fn drop(&mut self) {
+        let mut g = STATE.lock().unwrap_or_else(|p| p.into_inner());
+        g.finalizing_notes.remove(&self.0);
+    }
+}
 
 fn jstring_to_string(env: &mut JNIEnv, s: &JString) -> String {
     env.get_string(s).map(Into::into).unwrap_or_default()
@@ -142,14 +161,28 @@ fn notify_error(jvm: &Arc<jni::JavaVM>, target: &GlobalRef, note_id: &str, error
 }
 
 fn write_file_atomic(path: &Path, contents: &str) -> Result<(), String> {
-    let tmp_path = path.with_extension("json.tmp");
-    {
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("file");
+    let tmp_path = path.with_file_name(format!("{}.{}.tmp", file_name, seq));
+    let write_res = (|| -> Result<(), String> {
         let mut f = File::create(&tmp_path).map_err(|e| e.to_string())?;
         f.write_all(contents.as_bytes()).map_err(|e| e.to_string())?;
         f.flush().map_err(|e| e.to_string())?;
         let _ = f.sync_all();
+        Ok(())
+    })();
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(e);
     }
-    fs::rename(&tmp_path, path).map_err(|e| e.to_string())
+    if let Err(e) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(e.to_string());
+    }
+    Ok(())
 }
 
 fn patch_wav_header(wav_path: &Path, total_samples: u64) -> Result<(), String> {
@@ -469,6 +502,17 @@ fn finalize_note(
     created_at_ms: u64,
     duration_hint_ms: u64,
 ) {
+    if !try_begin_finalizing(&note_id) {
+        log::info!("note {} is already finalizing; skipping duplicate request", note_id);
+        notify_status(&jvm, &target, "Transcribing...");
+        return;
+    }
+    let _finalizing_guard = FinalizingGuard(note_id.clone());
+
+    if !note_dir.is_dir() {
+        return;
+    }
+
     let wav_path = note_dir.join("audio.wav");
     let meta_in_progress = NoteMeta {
         id: note_id.clone(),
@@ -794,6 +838,9 @@ fn finalize_note(
         segments,
     };
 
+    if !note_dir.is_dir() {
+        return;
+    }
     if let Err(e) = write_file_atomic(
         &note_dir.join("transcript.json"),
         &recorder_core::format_transcript_json(&transcript),
@@ -1096,9 +1143,10 @@ fn finish_active_session(transcribe_now: bool, cancel: bool) {
     if let Some(h) = session.writer_handle.take() {
         let _ = h.join();
     }
-    if let Some(h) = session.draft_handle.take() {
-        let _ = h.join();
-    }
+    // Detach draft_handle rather than blocking the calling (UI) thread on an
+    // in-flight CPU transcription; draft_cancel stops it once the current run
+    // finishes, and GLOBAL_ENGINE serializes inference with finalize_note.
+    drop(session.draft_handle.take());
 
     let total_samples = session.total_samples.load(Ordering::SeqCst);
     let duration_ms = recorder_core::samples_duration_ms(total_samples, SAMPLE_RATE);

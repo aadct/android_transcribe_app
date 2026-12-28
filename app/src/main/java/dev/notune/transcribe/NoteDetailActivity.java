@@ -205,6 +205,9 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
         super.onResume();
         RecorderNative.INSTANCE.setListener(this);
         loadNoteData();
+        if (mediaPlayer != null && playerReady && mediaPlayer.isPlaying()) {
+            handler.post(tickRunnable);
+        }
     }
 
     @Override
@@ -247,7 +250,11 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
             metaSummary += " · " + currentMeta.model;
         }
         metaLine.setText(metaSummary);
-        totalTimeText.setText(NoteFormatters.formatDurationMs(currentMeta.durationMs));
+        long displayDurationMs = currentMeta.durationMs;
+        if (displayDurationMs <= 0L && mediaPlayer != null && playerReady) {
+            displayDurationMs = Math.max(0L, mediaPlayer.getDuration());
+        }
+        totalTimeText.setText(NoteFormatters.formatDurationMs(displayDurationMs));
 
         if ("transcribing".equals(currentMeta.status)
                 || "recording".equals(currentMeta.status)
@@ -258,14 +265,20 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
             statusProgress.setVisibility(View.GONE);
             statusMessage.setText(R.string.note_untranscribed_hint);
             retranscribeBannerBtn.setVisibility(View.VISIBLE);
+            retranscribeFooterBtn.setEnabled(true);
+            retranscribeFooterBtn.setVisibility(View.VISIBLE);
         } else if ("error".equals(currentMeta.status)) {
             statusBanner.setVisibility(View.VISIBLE);
             statusProgress.setVisibility(View.GONE);
             String err = currentMeta.error != null ? currentMeta.error : "";
             statusMessage.setText(getString(R.string.note_error_hint, err));
             retranscribeBannerBtn.setVisibility(View.VISIBLE);
+            retranscribeFooterBtn.setEnabled(true);
+            retranscribeFooterBtn.setVisibility(View.VISIBLE);
         } else {
             statusBanner.setVisibility(View.GONE);
+            retranscribeFooterBtn.setEnabled(true);
+            retranscribeFooterBtn.setVisibility(View.VISIBLE);
         }
 
         bindTranscript();
@@ -276,6 +289,8 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
         statusProgress.setVisibility(View.VISIBLE);
         statusMessage.setText(R.string.recorder_status_finalizing);
         retranscribeBannerBtn.setVisibility(View.GONE);
+        retranscribeFooterBtn.setEnabled(false);
+        retranscribeFooterBtn.setVisibility(View.GONE);
         syncBadge.setText(R.string.recorder_status_finalizing);
     }
 
@@ -394,6 +409,15 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
                 seekBar.setProgress(dur);
                 currentTimeText.setText(NoteFormatters.formatDurationMs(dur));
             });
+            mediaPlayer.setOnErrorListener((mp, what, extra) -> {
+                Log.w(TAG, "MediaPlayer error what=" + what + " extra=" + extra);
+                handler.removeCallbacks(tickRunnable);
+                playerReady = false;
+                playPauseBtn.setEnabled(false);
+                playPauseBtn.setImageResource(R.drawable.ic_play);
+                playPauseBtn.setContentDescription(getString(R.string.player_play));
+                return true;
+            });
             mediaPlayer.prepareAsync();
         } catch (Exception e) {
             Log.e(TAG, "Failed to init MediaPlayer", e);
@@ -411,7 +435,9 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
                 playPauseBtn.setContentDescription(getString(R.string.player_play));
             } else {
                 mediaPlayer.start();
-                applySpeedSafely(SPEEDS[speedIndex]);
+                if (speedIndex != 0) {
+                    applySpeedSafely(SPEEDS[speedIndex]);
+                }
                 playPauseBtn.setImageResource(R.drawable.ic_pause);
                 playPauseBtn.setContentDescription(getString(R.string.player_pause));
                 handler.post(tickRunnable);
@@ -431,7 +457,9 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
             updateKaraokeHighlight(clamped);
             if (!mediaPlayer.isPlaying()) {
                 mediaPlayer.start();
-                applySpeedSafely(SPEEDS[speedIndex]);
+                if (speedIndex != 0) {
+                    applySpeedSafely(SPEEDS[speedIndex]);
+                }
                 playPauseBtn.setImageResource(R.drawable.ic_pause);
                 playPauseBtn.setContentDescription(getString(R.string.player_pause));
                 handler.post(tickRunnable);

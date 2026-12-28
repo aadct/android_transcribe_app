@@ -241,7 +241,7 @@ impl Engine {
                 Err(transcribe_cpp::Error::OutputTruncated { message, partial })
                 | Err(transcribe_cpp::Error::OutputRepetition { message, partial }) => {
                     log::warn!("decode stopped early ({}); using the partial text", message);
-                    return Ok((partial, ts));
+                    return Ok((partial.map(|t| *t), ts));
                 }
                 Err(transcribe_cpp::Error::Unsupported(msg)) if self.language.is_some() => {
                     let lang = self.language.take().unwrap();
