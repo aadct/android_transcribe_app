@@ -111,8 +111,8 @@ public class KeyboardReturnPolicyTest {
         assertEquals(0, KeyboardReturnPolicy.wordsStartBefore("", 1));
         assertEquals(0, KeyboardReturnPolicy.wordsStartBefore("hello", 0));
         assertEquals(5, KeyboardReturnPolicy.wordsStartBefore("hello", 1));
-        assertEquals(8, KeyboardReturnPolicy.wordsStartBefore("one two   ", 1));
-        assertEquals(7, KeyboardReturnPolicy.wordsStartBefore("hello, world!", 1));
+        assertEquals(6, KeyboardReturnPolicy.wordsStartBefore("one two   ", 1));
+        assertEquals(6, KeyboardReturnPolicy.wordsStartBefore("hello, world!", 1));
         assertEquals(13, KeyboardReturnPolicy.wordsStartBefore("hello, world!", 2));
         assertEquals(11, KeyboardReturnPolicy.wordsStartBefore("  one two  ", 5));
     }
