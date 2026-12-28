@@ -19,8 +19,8 @@ android {
             ?.takeIf { it.isNotBlank() } ?: "dev.notune.transcribe"
         minSdk = 26
         targetSdk = 36
-        versionCode = 26
-        versionName = "0.2.6"
+        versionCode = 27
+        versionName = "0.3.0"
         ndk {
             abiFilters += targetAbis
         }

@@ -15,6 +15,14 @@
     void onRmsChanged(float);
     void onResults(java.lang.String);
     void onError(int);
+    void onRecorderStatus(java.lang.String);
+    void onRecorderLevel(float);
+    void onRecorderElapsed(long);
+    void onRecorderDraft(java.lang.String, java.lang.String);
+    void onRecorderFinalized(java.lang.String, java.lang.String);
+    void onRecorderError(java.lang.String, java.lang.String);
+    java.io.File getFilesDir();
+    android.content.res.AssetManager getAssets();
 }
 
 # Shrink and optimize, but keep class and method names, so stack traces in

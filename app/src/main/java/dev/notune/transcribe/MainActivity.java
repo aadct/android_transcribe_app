@@ -75,6 +75,9 @@ public class MainActivity extends AppCompatActivity {
         voiceTryButton.setOnClickListener(v -> launchVoiceTest());
         voiceHelpButton.setOnClickListener(v -> showHelpDialog());
 
+        findViewById(R.id.btn_open_recorder).setOnClickListener(v ->
+                startActivity(new Intent(this, RecorderActivity.class)));
+
         imeSettingsButton.setOnClickListener(v -> {
              Intent intent = new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS);
              startActivity(intent);

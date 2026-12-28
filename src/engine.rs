@@ -67,6 +67,10 @@ pub struct Engine {
     /// Family-specific decode options attached to every run; `None` for
     /// models that don't take the whisper run extension.
     run_ext: Option<transcribe_cpp::RunExtension>,
+    /// Finest timestamp granularity supported by the loaded model.
+    max_timestamp_kind: transcribe_cpp::TimestampKind,
+    /// Human-readable model identifier (imported filename or arch/variant).
+    model_label: String,
     /// Status reported once loading succeeded; carries a warning when the
     /// translate setting can't do what the user expects with this model.
     ready_status: &'static str,
@@ -83,13 +87,24 @@ impl Engine {
             return Err(format!("model file not found: {}", model_path.display()));
         }
         let model = transcribe_cpp::Model::load(model_path).map_err(|e| e.to_string())?;
-        // Translation is gated on the model's capabilities: models without it
-        // (e.g. Parakeet) silently keep transcribing, so the setting can stay
-        // on while switching models.
-        let supports_translate = model
-            .capabilities()
+        // Translation and timestamp granularity are both gated on the model's
+        // capabilities: requesting a finer TimestampKind than supported returns
+        // Error::Unsupported instead of downgrading.
+        let caps = model.capabilities().ok();
+        let supports_translate = caps
+            .as_ref()
             .map(|c| c.supports_translate)
             .unwrap_or(false);
+        let max_timestamp_kind = caps
+            .as_ref()
+            .map(|c| c.max_timestamp_kind)
+            .unwrap_or(transcribe_cpp::TimestampKind::None);
+        let model_label = model_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("{} {}", model.arch(), model.variant()));
         let task = if translate && supports_translate {
             transcribe_cpp::Task::Translate
         } else {
@@ -146,6 +161,8 @@ impl Engine {
             language,
             task,
             run_ext,
+            max_timestamp_kind,
+            model_label,
             ready_status,
         })
     }
@@ -174,28 +191,57 @@ impl Engine {
         Ok(text)
     }
 
-    /// One model run. A rejected language hint is degraded instead of
-    /// failing the transcription: `de-DE` retries as `de`, then as no hint
-    /// (each model knows a different set of tags — e.g. Parakeet v3 takes
-    /// locales/short codes, English-only models take none). The degraded
-    /// value is kept so later runs skip the rejected attempts.
+    /// Runs one chunk requesting the model's finest supported timestamp kind.
+    /// Returns `(optional_transcript, effective_timestamp_kind, model_label)`.
+    pub fn transcribe_timestamped_run(
+        &mut self,
+        samples: &[f32],
+    ) -> Result<
+        (
+            Option<transcribe_cpp::Transcript>,
+            transcribe_cpp::TimestampKind,
+            String,
+        ),
+        String,
+    > {
+        let (transcript, used_ts) = self.run_with_timestamps(samples, self.max_timestamp_kind)?;
+        Ok((transcript, used_ts, self.model_label.clone()))
+    }
+
+    /// One model run returning plain text. Reuses [`run_with_timestamps`] with
+    /// `TimestampKind::Auto` to preserve existing behavior.
     fn run(&mut self, samples: &[f32]) -> Result<String, String> {
+        let (transcript, _) = self.run_with_timestamps(samples, transcribe_cpp::TimestampKind::Auto)?;
+        Ok(transcript.map(|t| t.text).unwrap_or_default())
+    }
+
+    /// One model run with explicit timestamp request. Degrades rejected
+    /// language hints first, then degrades rejected timestamp requests to
+    /// `TimestampKind::None` so transcription never fails solely because a
+    /// model refuses timestamps.
+    fn run_with_timestamps(
+        &mut self,
+        samples: &[f32],
+        requested_ts: transcribe_cpp::TimestampKind,
+    ) -> Result<(Option<transcribe_cpp::Transcript>, transcribe_cpp::TimestampKind), String> {
+        let mut ts = requested_ts;
         loop {
             let opts = transcribe_cpp::RunOptions {
                 language: self.language.clone(),
                 task: self.task,
+                timestamps: ts,
                 family: self.run_ext.clone(),
                 ..Default::default()
             };
             match self.session.run(samples, &opts) {
-                Ok(t) => return Ok(t.text),
+                Ok(t) => return Ok((Some(t), ts)),
                 // Some model families stop a decode that hit its length
                 // budget or started repeating itself; the text up to that
                 // point is still the best answer, so keep it.
                 Err(transcribe_cpp::Error::OutputTruncated { message, partial })
                 | Err(transcribe_cpp::Error::OutputRepetition { message, partial }) => {
                     log::warn!("decode stopped early ({}); using the partial text", message);
-                    return Ok(partial.map(|t| t.text).unwrap_or_default());
+                    return Ok((partial, ts));
                 }
                 Err(transcribe_cpp::Error::Unsupported(msg)) if self.language.is_some() => {
                     let lang = self.language.take().unwrap();
@@ -206,6 +252,16 @@ impl Engine {
                         msg,
                         self.language
                     );
+                }
+                Err(transcribe_cpp::Error::Unsupported(msg))
+                    if ts != transcribe_cpp::TimestampKind::None =>
+                {
+                    log::warn!(
+                        "timestamps {:?} rejected ({}); retrying with None",
+                        ts,
+                        msg
+                    );
+                    ts = transcribe_cpp::TimestampKind::None;
                 }
                 Err(e) => return Err(e.to_string()),
             }
@@ -338,6 +394,54 @@ impl Drop for InteractiveTurn {
 pub fn transcribe_shared(engine: &Arc<Mutex<Engine>>, samples: Vec<f32>) -> Result<String, String> {
     let _turn = InteractiveTurn::begin();
     transcribe_guarded(engine, samples)
+}
+
+/// Interactive timestamped transcription of a single chunk (<= MAX_RUN_SAMPLES)
+/// used by the Offline Recorder finalization pass.
+pub fn transcribe_timestamped_shared(
+    engine: &Arc<Mutex<Engine>>,
+    samples: &[f32],
+) -> Result<
+    (
+        Option<transcribe_cpp::Transcript>,
+        transcribe_cpp::TimestampKind,
+        String,
+    ),
+    String,
+> {
+    let _turn = InteractiveTurn::begin();
+    let audio_secs = samples.len() as f64 / 16_000.0;
+    let started = std::time::Instant::now();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let mut guard = engine.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        guard.transcribe_timestamped_run(samples)
+    }))
+    .unwrap_or_else(|_| {
+        log::error!("timestamped transcription panicked; reporting as error");
+        Err("transcription failed unexpectedly, please try again".to_string())
+    });
+    log::info!(
+        "transcribed {:.1}s timestamped audio in {:.2}s",
+        audio_secs,
+        started.elapsed().as_secs_f64()
+    );
+    result
+}
+
+/// Label of the currently loaded model (imported filename or arch/variant).
+pub fn current_model_label() -> String {
+    if let Some((_, cfg)) = &*LOADED_CONFIG.lock().unwrap() {
+        if let Some(name) = &cfg.active_model {
+            if !name.is_empty() {
+                return name.clone();
+            }
+        }
+    }
+    if let Some(eng) = get_engine() {
+        let guard = eng.lock().unwrap_or_else(|p| p.into_inner());
+        return guard.model_label.clone();
+    }
+    String::new()
 }
 
 /// [`transcribe_shared`] for a recording or file: long quiet stretches
@@ -607,7 +711,7 @@ fn read_config(path: &Path) -> Option<String> {
 /// Status reported when there is nothing to load: no imported model is
 /// selected and this build bundles none (F-Droid). The app matches this exact
 /// text (`ModelStore.NO_MODEL_STATUS`) to show its translated hint instead.
-const NO_MODEL_STATUS: &str = "Error: no speech model installed";
+pub const NO_MODEL_STATUS: &str = "Error: no speech model installed";
 
 /// Performs the model load: the selected imported GGUF if any (falling back
 /// to the bundled model on failure), otherwise the bundled model.

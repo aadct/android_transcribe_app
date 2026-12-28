@@ -7,6 +7,8 @@ pub mod main_activity;
 pub mod models;
 pub mod recog_service;
 pub mod recognize;
+pub mod recorder;
+pub mod recorder_core;
 pub mod subtitle;
 pub mod transcribe_file;
 pub mod voice_session;
