@@ -69,6 +69,7 @@
     <string name="models_links_title">Model downloads (open in browser)</string>
     <string name="model_desc_gigaam_v4_q8">Russian &amp; English with punctuation; highest accuracy</string>
     <string name="model_desc_gigaam_v4_q6">Russian &amp; English with punctuation; smaller and faster</string>
+    <string name="model_desc_gigaam_v4_q4">Russian &amp; English with punctuation; smallest (144 MB)</string>
     <string name="model_desc_parakeet110m">English only, small and fast</string>
     <string name="model_desc_sensevoice">English, Chinese, Cantonese, Japanese, Korean; fast</string>
     <string name="model_desc_whisper_small">99 languages, compact; translates to English</string>
@@ -93,8 +94,8 @@
     <!-- No model available (F-Droid builds start without one) -->
     <string name="no_model_title">No speech model installed</string>
     <string name="no_model_main">Voice input, live subtitles and file transcription need a speech model. Tap “Add a speech model” to download one in your browser and import it.</string>
-    <string name="no_model_steps">1. Tap “Download recommended model”. Your browser downloads Parakeet TDT 0.6B v3 (485 MB, 25 European languages).\n2. When the download has finished, tap “Import model file” below and pick the downloaded .gguf file (usually in Downloads).\n\nThe app itself stays offline; only your browser downloads the file. You can delete it from Downloads after importing.</string>
-    <string name="btn_download_recommended">Download recommended model (485 MB)</string>
+    <string name="no_model_steps">1. Tap “Download recommended model”. Your browser downloads GigaAM v4 E2E RNN-T (Q8_0) (255 MB, Russian &amp; English with punctuation).\n2. When the download has finished, tap “Import model file” below and pick the downloaded .gguf file (usually in Downloads).\n\nThe app itself stays offline; only your browser downloads the file. You can delete it from Downloads after importing.</string>
+    <string name="btn_download_recommended">Download recommended model (255 MB)</string>
     <string name="btn_add_model">Add a speech model</string>
     <string name="models_desc_no_builtin">Import any transcribe.cpp GGUF model you\'ve downloaded. The app stays fully offline; downloads happen in your browser.</string>
     <string name="model_desc_recommended">Recommended · Russian &amp; English with punctuation, fast and accurate</string>
