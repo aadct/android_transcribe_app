@@ -68,10 +68,15 @@ jobs:
     - name: Prepare Keystore
       env:
         KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        KEY_ALIAS: ${{ secrets.KEY_ALIAS || 'release' }}
+        STORE_PASS: ${{ secrets.STORE_PASS || 'password' }}
       run: |
         if [ -n "$KEYSTORE_BASE64" ]; then
           echo "$KEYSTORE_BASE64" | base64 --decode > release.keystore
+          keytool -list -keystore release.keystore -alias "$KEY_ALIAS" -storepass "$STORE_PASS" | grep -E "Alias name|Certificate fingerprint|SHA256"
+          echo "Using persistent release keystore."
         else
+          echo "::warning::KEYSTORE_BASE64 secret is not set; generating temporary keystore (updates will NOT install over previous builds)."
           keytool -genkeypair -v -keystore release.keystore -alias release \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -storepass password -keypass password \
@@ -120,11 +125,10 @@ jobs:
           - **`*-aadct.apk`** (`dev.aadct.transcribe`) — recommended: clean install without Google Play Protect warning; can sit alongside the original app.
           - **`*-notune.apk`** (`dev.notune.transcribe`) — keeps the original package ID for FUTO Keyboard's `privacyWhitelist` (uninstall upstream first; signing keys differ).
 
-          What's new in `v0.3.1-gigaam` (karaoke & player UI fix):
-          - **Fixed real-time karaoke word highlighting:** `NoteDetailActivity` now mutates the live `TextView` `BufferType.SPANNABLE` buffer instead of a detached `SpannableStringBuilder`, with clear dark/light theme contrast and no `ClickableSpan` color override.
-          - **Fixed tap-to-seek on words:** replaced `LinkMovementMethod` inside `ScrollView` with direct word-hit touch handling, instant highlight on tap, and a short seek-settle grace window so playback does not flicker back.
-          - **Fixed RNN-T point timestamps & short pauses:** `NoteFormatters.findHighlightItemIndex` smoothly tracks both interval and zero-duration (`start == end`) timestamps across natural pauses, and `has_usable_timestamps` rejects degenerate single-stamp arrays.
-          - **Fixed player layout alignment:** centered `-5s / ▶ / +5s` symmetrically with a compact `1x–2x` speed pill on the right, and aligned `Re-transcribe` flush-left with the transcript text.
+          What's new in `v0.3.2-gigaam` (permanent signing key):
+          - **Permanent release signing keystore:** CI now signs every release with the repository's persistent `KEYSTORE_BASE64` secret so future versions (including via Obtainium) install cleanly as in-place updates without uninstalling or losing notes/models. *(One final uninstall/reinstall is required when moving from `v0.3.1` or older.)*
+          - **Docs cleanup:** clarified that this fork is distributed via GitHub Releases / Obtainium only (Google Play and F-Droid carry the original `notune/android_transcribe_app`).
+          - Includes all `v0.3.1-gigaam` fixes (live karaoke highlight, tap-to-seek, RNN-T point timestamps, centered player layout).
         files: |
           android_transcribe_app_v${{ env.VERSION_NAME }}-gigaam-aadct.apk
           android_transcribe_app_v${{ env.VERSION_NAME }}-gigaam-notune.apk

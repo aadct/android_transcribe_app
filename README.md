@@ -7,11 +7,11 @@
 > - **`*-aadct.apk` (`dev.aadct.transcribe`)** — recommended for most users: installs cleanly without Google Play Protect's "fake app" warning and can sit alongside the original app.
 > - **`*-notune.apk` (`dev.notune.transcribe`)** — keeps the original package ID for **FUTO Keyboard**'s `privacyWhitelist` (uninstall the upstream APK before installing, as signing keys differ).
 >
-> ### What's new in this fork (`v0.3.0`)
+> ### What's new in this fork (`v0.3.2`)
 > - **Offline Recorder & Synced Notes:** 1-tap `Start / Pause / Resume / Stop` saving 16 kHz mono WAV locally (zero `INTERNET` permission), live draft preview, final timestamped pass via `transcribe-cpp 0.6.0` (word/token timestamps with adaptive energy-VAD segment fallback), karaoke playback (`1x`–`2x`, `±5s`, tap-to-seek), local search, and `.txt` / `.md` / `.srt` export via `FileProvider`.
 > - **`GigaAM-v4` models (MIT):** added **`GigaAM v4 E2E RNN-T (Q4_K_M)`** (~144 MB, following upstream PR [#159](https://github.com/notune/android_transcribe_app/pull/159)) alongside `Q6_K` (198 MB) and recommended `Q8_0` (255 MB) from [`handy-computer/gigaam-v4-e2e-rnnt-gguf`](https://huggingface.co/handy-computer/gigaam-v4-e2e-rnnt-gguf).
 > - **IME improvements (clean MIT re-implementation):** `auto_stop` after ~2s silence, auto-return to previous keyboard (including async browsers), double-tap switch-back to exit immediately, horizontal slide on spacebar (cursor movement), horizontal slide left on backspace (word selection/delete), and Firefox `select_transcription` second-dictation overwrite guard.
-> - **Upgraded STT engine to [`transcribe-cpp 0.6.0`](https://github.com/handy-computer/transcribe.cpp/releases/tag/v0.6.0)** and **light dual APKs (`~10 MB`)** without a bundled 485 MB Parakeet model.
+> - **Upgraded STT engine to [`transcribe-cpp 0.6.0`](https://github.com/handy-computer/transcribe.cpp/releases/tag/v0.6.0)**, **light dual APKs (`~10 MB`)**, and **persistent release signing** (from `v0.3.2-gigaam` onward, updates install cleanly in place).
 
 An offline, privacy-focused speech-to-text tool for Android, built with Rust. Tap the microphone on the keyboard you already use — your speech is transcribed entirely on-device and typed into any app. Also includes an offline recorder with synced notes, live subtitles, and an optional dedicated voice keyboard.
 
@@ -22,7 +22,7 @@ height="80">](https://github.com/aadct/android_transcribe_app/releases/latest)
 alt="Get it on Obtainium"
 height="80">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22dev.aadct.transcribe%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Faadct%2Fandroid_transcribe_app%22%2C%22author%22%3A%22aadct%22%2C%22name%22%3A%22Offline%20Voice%20Input%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22aadct%5C%22%7D%22%7D)
 
-> Looking for the original upstream app? [Offline Voice Input on Google Play](https://play.google.com/store/apps/details?id=dev.notune.transcribe) (upstream `notune/android_transcribe_app`, `dev.notune.transcribe`, Apache-2.0).
+> Distribution: this fork is published on **GitHub Releases** (and works with **Obtainium** via the badge above). It is **not** submitted to F-Droid or Google Play — those list the original upstream app [Offline Voice Input on Google Play](https://play.google.com/store/apps/details?id=dev.notune.transcribe) (`notune/android_transcribe_app`, `dev.notune.transcribe`, Apache-2.0).
 
 ## Features
 
@@ -93,7 +93,7 @@ This relies on the undocumented `PROJECT_MEDIA` app-op; on some OEM builds it ma
 
 ### Custom speech models
 
-The built-in Parakeet model works out of the box. (The F-Droid build has no built-in model, since F-Droid builds everything from source: on first start, the app shows how to download the same model in your browser and import it. The F-Droid build is reproducible and carries the same signature as the GitHub releases, which also include it as `…_fdroid.apk`, so you can switch between the GitHub/Obtainium and F-Droid versions without reinstalling.) Under **Manage speech models** you can additionally import any [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) GGUF model: download a `.gguf` file in your browser (the in-app *Where to get models* dialog lists direct links, e.g. a tiny 135 MB English-only Parakeet, the multilingual Nemotron 3.5 streaming model with punctuation, or Whisper large-v3-turbo), then import it via the system file picker and select it. The app itself needs no internet permission — model files are simply copied into the app's private storage. An optional language hint (e.g. `en-US`, or `auto`) can be set for imported models.
+This fork ships light APKs with **no bundled speech model**: on first start, the app shows how to download a `.gguf` model in your browser and import it. (Starting with `v0.3.2-gigaam`, GitHub releases are signed with a persistent key so updates install cleanly in place via GitHub or Obtainium. F-Droid only carries the original upstream app, not this fork.) Under **Manage speech models** you can import any [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) GGUF model: download a `.gguf` file in your browser (the in-app *Where to get models* dialog lists direct links, e.g. `GigaAM-v4 E2E` Q4_K_M/Q6_K/Q8_0, a tiny 135 MB English-only Parakeet, the multilingual Nemotron 3.5 streaming model with punctuation, or Whisper large-v3-turbo), then import it via the system file picker and select it. The app itself needs no internet permission — model files are simply copied into the app's private storage. An optional language hint (e.g. `en-US`, or `auto`) can be set for imported models.
 
 ## Prerequisites
 
