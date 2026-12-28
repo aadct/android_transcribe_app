@@ -89,4 +89,31 @@ public class KeyboardReturnPolicyTest {
                 true, false, before, shifted, "there ")
                 == KeyboardReturnPolicy.InsertionResult.ACCEPTED);
     }
+
+    @Test public void autoSelectionCollapseOnlyCollapsesOurOwnSelection() {
+        KeyboardReturnPolicy.EditorSnapshot ours =
+                new KeyboardReturnPolicy.EditorSnapshot("hello world", 10, 6, 11);
+        assertEquals(21, KeyboardReturnPolicy.autoSelectionCollapseTarget(ours, 16, 21));
+
+        KeyboardReturnPolicy.EditorSnapshot reversed =
+                new KeyboardReturnPolicy.EditorSnapshot("hello world", 10, 11, 6);
+        assertEquals(21, KeyboardReturnPolicy.autoSelectionCollapseTarget(reversed, 16, 21));
+
+        KeyboardReturnPolicy.EditorSnapshot manual =
+                new KeyboardReturnPolicy.EditorSnapshot("hello world", 10, 0, 5);
+        assertEquals(-1, KeyboardReturnPolicy.autoSelectionCollapseTarget(manual, 16, 21));
+
+        assertEquals(-1, KeyboardReturnPolicy.autoSelectionCollapseTarget(ours, -1, -1));
+        assertEquals(-1, KeyboardReturnPolicy.autoSelectionCollapseTarget(null, 16, 21));
+    }
+
+    @Test public void wordsStartBeforeHandlesSpacesPunctuationAndMultipleWords() {
+        assertEquals(0, KeyboardReturnPolicy.wordsStartBefore("", 1));
+        assertEquals(0, KeyboardReturnPolicy.wordsStartBefore("hello", 0));
+        assertEquals(5, KeyboardReturnPolicy.wordsStartBefore("hello", 1));
+        assertEquals(8, KeyboardReturnPolicy.wordsStartBefore("one two   ", 1));
+        assertEquals(7, KeyboardReturnPolicy.wordsStartBefore("hello, world!", 1));
+        assertEquals(13, KeyboardReturnPolicy.wordsStartBefore("hello, world!", 2));
+        assertEquals(11, KeyboardReturnPolicy.wordsStartBefore("  one two  ", 5));
+    }
 }

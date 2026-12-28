@@ -442,8 +442,13 @@ public class MainActivity extends AppCompatActivity {
         runOnUiThread(() -> {
             statusText.setText(ModelStore.displayStatus(this, status));
             // "Ready" may carry a suffix, e.g. "Ready (this model can't translate)".
-            if (status.startsWith("Ready") && LiveSubtitleService.isSupported()) {
+            if (status != null && status.startsWith("Ready") && LiveSubtitleService.isSupported()) {
                 startSubsButton.setEnabled(true);
+            }
+            if (status != null && (status.startsWith("Ready")
+                    || ModelStore.NO_MODEL_STATUS.equals(status))) {
+                updateModelState();
+                updateVoiceInputStatus();
             }
         });
     }

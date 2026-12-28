@@ -14,8 +14,10 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.util.Log;
+import android.util.TypedValue;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.inputmethod.EditorInfo;
 import android.content.res.ColorStateList;
@@ -63,6 +65,20 @@ public class RustInputMethodService extends InputMethodService {
     private static final long REPEAT_INTERVAL = 50; // ms between repeats
     private Runnable backspaceRepeatRunnable;
     private Runnable spaceRepeatRunnable;
+    private int lastAutoSelStart = -1;
+    private int lastAutoSelEnd = -1;
+    // Touch slide state for spacebar cursor movement and backspace word delete
+    private float spaceDownX;
+    private float spaceLastStepX;
+    private boolean spaceSliding;
+    private boolean spaceRepeatFired;
+    private float backspaceDownX;
+    private boolean backspaceSliding;
+    private boolean backspaceRepeatFired;
+    private int backspaceSelectedChars;
+    private int backspaceAnchorEnd = -1;
+    private CharSequence backspaceTextBefore;
+    private boolean backspaceSetSelectionOk;
     private final AudioFocusPauser audioPauser = new AudioFocusPauser();
     private boolean pauseAudioActive = false;
     // Whether an editor is currently focused/started for input. Tracked via
@@ -145,6 +161,11 @@ public class RustInputMethodService extends InputMethodService {
                 if (isRecording) {
                     pendingSwitchBack = true;
                     finishCapture();
+                } else if (pendingSwitchBack) {
+                    // Second tap while transcribing: leave immediately without waiting.
+                    pendingSwitchBack = false;
+                    pendingAutomaticSwitchBack = false;
+                    switchBackToPreviousKeyboard();
                 } else {
                     switchBackToPreviousKeyboard();
                 }
@@ -154,6 +175,7 @@ public class RustInputMethodService extends InputMethodService {
             backspaceRepeatRunnable = new Runnable() {
                 @Override
                 public void run() {
+                    backspaceRepeatFired = true;
                     deleteBackward();
                     mainHandler.postDelayed(this, REPEAT_INTERVAL);
                 }
@@ -163,23 +185,102 @@ public class RustInputMethodService extends InputMethodService {
             spaceRepeatRunnable = new Runnable() {
                 @Override
                 public void run() {
+                    spaceRepeatFired = true;
                     insertSpace();
                     mainHandler.postDelayed(this, REPEAT_INTERVAL);
                 }
             };
 
-            // Touch drives the key repeat; the click listeners serve
-            // activation without touch (TalkBack, Switch Access, Voice Access),
-            // which calls performClick and never sends touch events.
+            final float spaceSlopPx = dpToPx(12);
+            final float spaceStepPx = dpToPx(18);
+            final float backspaceSlopPx = dpToPx(18);
+            final float backspaceWordStepPx = dpToPx(28);
+
+            // Touch drives repeat and horizontal slide gestures; the click
+            // listeners serve activation without touch (TalkBack, Switch Access,
+            // Voice Access), which calls performClick and never sends touch events.
             backspaceButton.setOnTouchListener((v, event) -> {
-                switch (event.getAction()) {
+                switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        deleteBackward();
+                        backspaceDownX = event.getX();
+                        backspaceSliding = false;
+                        backspaceRepeatFired = false;
+                        backspaceSelectedChars = 0;
+                        backspaceAnchorEnd = -1;
+                        backspaceTextBefore = null;
+                        backspaceSetSelectionOk = false;
                         mainHandler.postDelayed(backspaceRepeatRunnable, REPEAT_INITIAL_DELAY);
                         return true;
+                    case MotionEvent.ACTION_MOVE: {
+                        float dx = backspaceDownX - event.getX();
+                        if (!backspaceSliding && dx > backspaceSlopPx) {
+                            backspaceSliding = true;
+                            mainHandler.removeCallbacks(backspaceRepeatRunnable);
+                            InputConnection ic = getCurrentInputConnection();
+                            if (ic != null) {
+                                KeyboardReturnPolicy.EditorSnapshot snap = readEditorSnapshot(ic);
+                                if (snap != null && snap.hasValidSelection()
+                                        && snap.selectionStart == snap.selectionEnd) {
+                                    backspaceAnchorEnd = snap.globalSelectionStart();
+                                }
+                                backspaceTextBefore = ic.getTextBeforeCursor(256, 0);
+                            }
+                        }
+                        if (backspaceSliding) {
+                            int wordSteps = Math.max(1, (int) (Math.max(0f, dx) / backspaceWordStepPx));
+                            int count = KeyboardReturnPolicy.wordsStartBefore(backspaceTextBefore, wordSteps);
+                            if (count != backspaceSelectedChars) {
+                                backspaceSelectedChars = count;
+                                InputConnection ic = getCurrentInputConnection();
+                                if (ic != null && backspaceAnchorEnd >= 0) {
+                                    int selStart = Math.max(0, backspaceAnchorEnd - count);
+                                    try {
+                                        backspaceSetSelectionOk = ic.setSelection(selStart, backspaceAnchorEnd);
+                                    } catch (Throwable t) {
+                                        backspaceSetSelectionOk = false;
+                                    }
+                                }
+                            }
+                        }
+                        return true;
+                    }
                     case MotionEvent.ACTION_UP:
+                        mainHandler.removeCallbacks(backspaceRepeatRunnable);
+                        if (backspaceSliding) {
+                            if (backspaceSelectedChars > 0) {
+                                InputConnection ic = getCurrentInputConnection();
+                                if (ic != null) {
+                                    clearAutoSelectionGuard();
+                                    if (backspaceSetSelectionOk) {
+                                        ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
+                                        ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL));
+                                    } else {
+                                        ic.deleteSurroundingText(backspaceSelectedChars, 0);
+                                    }
+                                }
+                            }
+                        } else if (!backspaceRepeatFired) {
+                            deleteBackward();
+                        }
+                        backspaceSliding = false;
+                        backspaceSelectedChars = 0;
+                        backspaceTextBefore = null;
+                        return true;
                     case MotionEvent.ACTION_CANCEL:
                         mainHandler.removeCallbacks(backspaceRepeatRunnable);
+                        if (backspaceSliding && backspaceSetSelectionOk && backspaceAnchorEnd >= 0) {
+                            InputConnection ic = getCurrentInputConnection();
+                            if (ic != null) {
+                                try {
+                                    ic.setSelection(backspaceAnchorEnd, backspaceAnchorEnd);
+                                } catch (Throwable t) {
+                                    // ignore cleanup failure
+                                }
+                            }
+                        }
+                        backspaceSliding = false;
+                        backspaceSelectedChars = 0;
+                        backspaceTextBefore = null;
                         return true;
                 }
                 return false;
@@ -187,14 +288,39 @@ public class RustInputMethodService extends InputMethodService {
             backspaceButton.setOnClickListener(v -> deleteBackward());
 
             spaceButton.setOnTouchListener((v, event) -> {
-                switch (event.getAction()) {
+                switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        insertSpace();
+                        spaceDownX = event.getX();
+                        spaceLastStepX = spaceDownX;
+                        spaceSliding = false;
+                        spaceRepeatFired = false;
                         mainHandler.postDelayed(spaceRepeatRunnable, REPEAT_INITIAL_DELAY);
                         return true;
+                    case MotionEvent.ACTION_MOVE: {
+                        float x = event.getX();
+                        if (!spaceSliding && Math.abs(x - spaceDownX) > spaceSlopPx) {
+                            spaceSliding = true;
+                            mainHandler.removeCallbacks(spaceRepeatRunnable);
+                        }
+                        if (spaceSliding) {
+                            int steps = (int) ((x - spaceLastStepX) / spaceStepPx);
+                            if (steps != 0) {
+                                spaceLastStepX += steps * spaceStepPx;
+                                moveCursorBy(steps);
+                            }
+                        }
+                        return true;
+                    }
                     case MotionEvent.ACTION_UP:
+                        mainHandler.removeCallbacks(spaceRepeatRunnable);
+                        if (!spaceSliding && !spaceRepeatFired) {
+                            insertSpace();
+                        }
+                        spaceSliding = false;
+                        return true;
                     case MotionEvent.ACTION_CANCEL:
                         mainHandler.removeCallbacks(spaceRepeatRunnable);
+                        spaceSliding = false;
                         return true;
                 }
                 return false;
@@ -202,6 +328,7 @@ public class RustInputMethodService extends InputMethodService {
             spaceButton.setOnClickListener(v -> insertSpace());
 
             enterButton.setOnClickListener(v -> {
+                clearAutoSelectionGuard();
                 InputConnection ic = getCurrentInputConnection();
                 if (ic != null) {
                     android.view.inputmethod.EditorInfo editorInfo = getCurrentInputEditorInfo();
@@ -269,7 +396,30 @@ public class RustInputMethodService extends InputMethodService {
         }
     }
 
+    private float dpToPx(float dp) {
+        return TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, dp, getResources().getDisplayMetrics());
+    }
+
+    private void clearAutoSelectionGuard() {
+        lastAutoSelStart = -1;
+        lastAutoSelEnd = -1;
+    }
+
+    private void moveCursorBy(int steps) {
+        InputConnection ic = getCurrentInputConnection();
+        if (ic == null || steps == 0) return;
+        clearAutoSelectionGuard();
+        int keyCode = steps < 0 ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT;
+        int count = Math.abs(steps);
+        for (int i = 0; i < count; i++) {
+            ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, keyCode));
+            ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, keyCode));
+        }
+    }
+
     private void deleteBackward() {
+        clearAutoSelectionGuard();
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) {
             ic.sendKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DEL));
@@ -278,6 +428,7 @@ public class RustInputMethodService extends InputMethodService {
     }
 
     private void insertSpace() {
+        clearAutoSelectionGuard();
         InputConnection ic = getCurrentInputConnection();
         if (ic != null) {
             ic.commitText(" ", 1);
@@ -447,6 +598,7 @@ public class RustInputMethodService extends InputMethodService {
     public void onFinishInput() {
         super.onFinishInput();
         inputActive = false;
+        clearAutoSelectionGuard();
     }
 
     private void updateRecordButtonUI(boolean recording) {
@@ -606,6 +758,18 @@ public class RustInputMethodService extends InputMethodService {
     // selecting it afterwards (select_transcription setting).
     private KeyboardReturnPolicy.InsertionResult commitTranscribedText(
             InputConnection ic, String committed) {
+        KeyboardReturnPolicy.EditorSnapshot before = readEditorSnapshot(ic);
+        int collapse = KeyboardReturnPolicy.autoSelectionCollapseTarget(
+                before, lastAutoSelStart, lastAutoSelEnd);
+        clearAutoSelectionGuard();
+        if (collapse >= 0) {
+            try {
+                ic.setSelection(collapse, collapse);
+                before = readEditorSnapshot(ic);
+            } catch (Throwable t) {
+                Log.w(TAG, "Could not collapse prior auto-selection", t);
+            }
+        }
         // Keep the dictation apart from a word right before the cursor
         // ("hello wor" + "Weather" must not become "hello worWeather").
         CharSequence beforeCursor = ic.getTextBeforeCursor(1, 0);
@@ -613,7 +777,6 @@ public class RustInputMethodService extends InputMethodService {
                 && !Character.isWhitespace(beforeCursor.charAt(beforeCursor.length() - 1))) {
             committed = " " + committed;
         }
-        KeyboardReturnPolicy.EditorSnapshot before = readEditorSnapshot(ic);
         boolean commitReturned;
         try {
             commitReturned = ic.commitText(committed, 1);
@@ -643,8 +806,9 @@ public class RustInputMethodService extends InputMethodService {
                 if (!after.hasValidSelection()) return result;
                 int end = after.globalSelectionStart();
                 int start = end - committed.length();
-                if (start >= 0) {
-                    ic.setSelection(start, end);
+                if (start >= 0 && end > start && ic.setSelection(start, end)) {
+                    lastAutoSelStart = start;
+                    lastAutoSelEnd = end;
                 }
             } catch (Throwable t) {
                 Log.w(TAG, "Could not select transcribed text", t);

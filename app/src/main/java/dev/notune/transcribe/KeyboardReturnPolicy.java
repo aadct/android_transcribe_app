@@ -29,6 +29,44 @@ final class KeyboardReturnPolicy {
         return result == InsertionResult.NOT_SENT;
     }
 
+    /**
+     * When select_transcription left our own dictation selected and the user
+     * dictates again (including browsers like Firefox that emit cursor-only
+     * updates before restoring selection), collapse to the end of our own
+     * selection so the previous dictation is preserved instead of overwritten.
+     * Returns the collapse offset (>= 0), or -1 if the selection is not ours.
+     */
+    static int autoSelectionCollapseTarget(EditorSnapshot before,
+                                           int lastAutoStart, int lastAutoEnd) {
+        if (before == null || !before.hasValidSelection()) return -1;
+        if (lastAutoStart < 0 || lastAutoEnd <= lastAutoStart) return -1;
+        int selMin = before.startOffset + Math.min(before.selectionStart, before.selectionEnd);
+        int selMax = before.startOffset + Math.max(before.selectionStart, before.selectionEnd);
+        if (selMin == lastAutoStart && selMax == lastAutoEnd) {
+            return selMax;
+        }
+        return -1;
+    }
+
+    /**
+     * Counts how many characters before the cursor span {@code wordSteps}
+     * words (each step skips trailing whitespace, then one contiguous run of
+     * non-whitespace characters). Used by the backspace slide-left gesture.
+     */
+    static int wordsStartBefore(CharSequence textBefore, int wordSteps) {
+        if (textBefore == null || textBefore.length() == 0 || wordSteps <= 0) return 0;
+        int idx = textBefore.length();
+        for (int step = 0; step < wordSteps && idx > 0; step++) {
+            while (idx > 0 && Character.isWhitespace(textBefore.charAt(idx - 1))) {
+                idx--;
+            }
+            while (idx > 0 && !Character.isWhitespace(textBefore.charAt(idx - 1))) {
+                idx--;
+            }
+        }
+        return textBefore.length() - idx;
+    }
+
     static final class EditorSnapshot {
         final String text;
         final int startOffset;
