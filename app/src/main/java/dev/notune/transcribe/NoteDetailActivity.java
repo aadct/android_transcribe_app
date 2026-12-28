@@ -9,18 +9,18 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.Layout;
+import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
-import android.text.TextPaint;
-import android.text.method.LinkMovementMethod;
 import android.text.style.BackgroundColorSpan;
-import android.text.style.ClickableSpan;
 import android.text.style.ForegroundColorSpan;
 import android.util.Log;
 import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.PopupMenu;
@@ -30,9 +30,9 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.FileProvider;
+import androidx.core.graphics.ColorUtils;
 
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
@@ -54,6 +54,8 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
     private static final String[] SPEED_LABELS = { "1x", "1.25x", "1.5x", "2x" };
     private static final long TICK_MS = 60L;
     private static final long USER_SCROLL_PAUSE_MS = 1500L;
+    private static final long HIGHLIGHT_HOLD_GAP_MS = 1200L;
+    private static final long SEEK_GRACE_MS = 450L;
 
     private String noteId;
     private NoteStore.NoteMeta currentMeta;
@@ -83,14 +85,22 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
     private boolean userScrubbing = false;
     private long lastUserScrollMs = 0L;
 
-    private SpannableStringBuilder transcriptSpannable;
+    private Spannable transcriptSpannable;
     private long[] itemStartsMs = new long[0];
     private long[] itemEndsMs = new long[0];
     private int[] spanStarts = new int[0];
     private int[] spanEnds = new int[0];
+    private String boundTranscriptKey = "";
     private int lastActiveIndex = -1;
+    private long pendingSeekUntilMs = 0L;
+    private int pendingSeekIndex = -1;
+    private boolean firstResumeSkipped = false;
     private BackgroundColorSpan activeBgSpan;
     private ForegroundColorSpan activeFgSpan;
+    private int touchSlop;
+    private float touchDownX;
+    private float touchDownY;
+    private boolean touchCanceledByDrag;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tickRunnable = new Runnable() {
@@ -98,11 +108,12 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
         public void run() {
             if (mediaPlayer != null && playerReady && mediaPlayer.isPlaying()) {
                 int pos = mediaPlayer.getCurrentPosition();
-                if (!userScrubbing) {
+                long now = SystemClock.uptimeMillis();
+                if (!userScrubbing && now >= pendingSeekUntilMs) {
                     seekBar.setProgress(pos);
                     currentTimeText.setText(NoteFormatters.formatDurationMs(pos));
+                    updateKaraokeHighlight(pos);
                 }
-                updateKaraokeHighlight(pos);
                 handler.postDelayed(this, TICK_MS);
             }
         }
@@ -139,14 +150,52 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
 
         transcriptScroll = findViewById(R.id.detail_transcript_scroll);
         transcriptView = findViewById(R.id.txt_detail_transcript);
-        transcriptView.setMovementMethod(LinkMovementMethod.getInstance());
+        touchSlop = ViewConfiguration.get(this).getScaledTouchSlop();
 
-        int bgCol = MaterialColors.getColor(this,
-                com.google.android.material.R.attr.colorPrimaryContainer, 0x336750A4);
-        int fgCol = MaterialColors.getColor(this,
-                com.google.android.material.R.attr.colorOnPrimaryContainer, 0xFF000000);
+        int primaryCol = MaterialColors.getColor(this,
+                androidx.appcompat.R.attr.colorPrimary, 0xFF2196F3);
+        int onSurfaceCol = MaterialColors.getColor(this,
+                com.google.android.material.R.attr.colorOnSurface, 0xFFFFFFFF);
+        int bgCol = ColorUtils.setAlphaComponent(primaryCol, 0x66);
         activeBgSpan = new BackgroundColorSpan(bgCol);
-        activeFgSpan = new ForegroundColorSpan(fgCol);
+        activeFgSpan = new ForegroundColorSpan(onSurfaceCol);
+
+        transcriptView.setOnTouchListener((v, event) -> {
+            if (spanStarts.length == 0) {
+                return false;
+            }
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    touchDownX = event.getX();
+                    touchDownY = event.getY();
+                    touchCanceledByDrag = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (!touchCanceledByDrag) {
+                        float dx = Math.abs(event.getX() - touchDownX);
+                        float dy = Math.abs(event.getY() - touchDownY);
+                        if (dx > touchSlop || dy > touchSlop) {
+                            touchCanceledByDrag = true;
+                        }
+                    }
+                    return !touchCanceledByDrag;
+                case MotionEvent.ACTION_CANCEL:
+                    touchCanceledByDrag = true;
+                    return false;
+                case MotionEvent.ACTION_UP:
+                    if (!touchCanceledByDrag) {
+                        int tappedIdx = findWordIndexAtTouch(event.getX(), event.getY());
+                        if (tappedIdx >= 0 && tappedIdx < itemStartsMs.length) {
+                            v.performClick();
+                            seekToAndPlay(itemStartsMs[tappedIdx], tappedIdx);
+                            return true;
+                        }
+                    }
+                    return false;
+                default:
+                    return false;
+            }
+        });
 
         transcriptScroll.setOnTouchListener((v, event) -> {
             if (event.getActionMasked() == MotionEvent.ACTION_MOVE
@@ -187,9 +236,14 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
             @Override
             public void onStopTrackingTouch(SeekBar bar) {
                 userScrubbing = false;
+                int target = bar.getProgress();
+                pendingSeekUntilMs = SystemClock.uptimeMillis() + SEEK_GRACE_MS;
+                pendingSeekIndex = NoteFormatters.findHighlightItemIndex(
+                        itemStartsMs, itemEndsMs, target, HIGHLIGHT_HOLD_GAP_MS);
+                applyHighlightIndex(pendingSeekIndex, true);
                 if (mediaPlayer != null && playerReady) {
                     try {
-                        mediaPlayer.seekTo(bar.getProgress(), MediaPlayer.SEEK_CLOSEST);
+                        mediaPlayer.seekTo(target, MediaPlayer.SEEK_CLOSEST);
                     } catch (IllegalStateException ignored) { }
                 }
             }
@@ -204,7 +258,11 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
     protected void onResume() {
         super.onResume();
         RecorderNative.INSTANCE.setListener(this);
-        loadNoteData();
+        if (!firstResumeSkipped) {
+            firstResumeSkipped = true;
+        } else {
+            loadNoteData();
+        }
         if (mediaPlayer != null && playerReady && mediaPlayer.isPlaying()) {
             handler.post(tickRunnable);
         }
@@ -295,20 +353,35 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
     }
 
     private void bindTranscript() {
-        clearHighlight();
-        itemStartsMs = new long[0];
-        itemEndsMs = new long[0];
-        spanStarts = new int[0];
-        spanEnds = new int[0];
-        transcriptSpannable = null;
-
         if (currentTranscript == null) {
+            clearHighlight();
+            itemStartsMs = new long[0];
+            itemEndsMs = new long[0];
+            spanStarts = new int[0];
+            spanEnds = new int[0];
+            transcriptSpannable = null;
+            boundTranscriptKey = "";
             syncBadge.setText(R.string.note_badge_no_sync);
             transcriptView.setText(R.string.note_no_transcript);
             return;
         }
 
         String gran = currentTranscript.granularity != null ? currentTranscript.granularity : "none";
+        String key = gran + "|" + currentTranscript.durationMs + "|" + currentTranscript.words.size()
+                + "|" + currentTranscript.segments.size() + "|"
+                + (currentTranscript.text != null ? currentTranscript.text.hashCode() : 0);
+        if (key.equals(boundTranscriptKey) && transcriptSpannable != null) {
+            return;
+        }
+
+        clearHighlight();
+        itemStartsMs = new long[0];
+        itemEndsMs = new long[0];
+        spanStarts = new int[0];
+        spanEnds = new int[0];
+        transcriptSpannable = null;
+        boundTranscriptKey = key;
+
         if ("word".equals(gran) && !currentTranscript.words.isEmpty()) {
             syncBadge.setText(R.string.note_badge_word_sync);
             buildSpannable(currentTranscript.words, false);
@@ -345,8 +418,6 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
                 int en = ssb.length();
                 spanStarts[i] = st;
                 spanEnds[i] = en;
-                final long targetMs = item.startMs;
-                ssb.setSpan(new NoUnderlineClickSpan(targetMs), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             } else {
                 if (i > 0) ssb.append(' ');
                 int st = ssb.length();
@@ -354,31 +425,56 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
                 int en = ssb.length();
                 spanStarts[i] = st;
                 spanEnds[i] = en;
-                final long targetMs = item.startMs;
-                ssb.setSpan(new NoUnderlineClickSpan(targetMs), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
         }
-        transcriptSpannable = ssb;
-        transcriptView.setText(ssb);
+        // BufferType.SPANNABLE is required so transcriptView keeps a live mutable
+        // Spannable buffer; mutating the detached builder would never repaint.
+        transcriptView.setText(ssb, TextView.BufferType.SPANNABLE);
+        CharSequence live = transcriptView.getText();
+        transcriptSpannable = (live instanceof Spannable) ? (Spannable) live : null;
+        if (seekBar != null && seekBar.getProgress() > 0) {
+            updateKaraokeHighlight(seekBar.getProgress());
+        }
     }
 
-    private final class NoUnderlineClickSpan extends ClickableSpan {
-        private final long seekMs;
+    private int findWordIndexAtTouch(float x, float y) {
+        Layout layout = transcriptView.getLayout();
+        if (layout == null || spanStarts.length == 0) return -1;
+        int localX = (int) (x - transcriptView.getTotalPaddingLeft() + transcriptView.getScrollX());
+        int localY = (int) (y - transcriptView.getTotalPaddingTop() + transcriptView.getScrollY());
+        if (localY < 0 || localY > layout.getHeight()) return -1;
+        int line = layout.getLineForVertical(localY);
+        float lineLeft = layout.getLineLeft(line);
+        float lineRight = layout.getLineRight(line);
+        float slopPx = 16f * getResources().getDisplayMetrics().density;
+        if (localX < lineLeft - slopPx || localX > lineRight + slopPx) return -1;
 
-        NoUnderlineClickSpan(long seekMs) {
-            this.seekMs = seekMs;
+        int offset = layout.getOffsetForHorizontal(line, localX);
+        for (int i = 0; i < spanStarts.length; i++) {
+            if (offset >= spanStarts[i] && offset < spanEnds[i]) {
+                return i;
+            }
         }
-
-        @Override
-        public void onClick(@NonNull View widget) {
-            seekToAndPlay(seekMs);
+        int lineStart = layout.getLineStart(line);
+        int lineEnd = layout.getLineEnd(line);
+        int best = -1;
+        int bestDist = Integer.MAX_VALUE;
+        for (int i = 0; i < spanStarts.length; i++) {
+            if (spanEnds[i] <= lineStart || spanStarts[i] >= lineEnd) continue;
+            int dist;
+            if (offset < spanStarts[i]) {
+                dist = spanStarts[i] - offset;
+            } else if (offset >= spanEnds[i]) {
+                dist = offset - (spanEnds[i] - 1);
+            } else {
+                return i;
+            }
+            if (dist <= 1 && dist < bestDist) {
+                bestDist = dist;
+                best = i;
+            }
         }
-
-        @Override
-        public void updateDrawState(@NonNull TextPaint ds) {
-            ds.setUnderlineText(false);
-            ds.setColor(transcriptView.getCurrentTextColor());
-        }
+        return best;
     }
 
     private void initMediaPlayer() {
@@ -401,8 +497,25 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
                 totalTimeText.setText(NoteFormatters.formatDurationMs(dur));
                 playPauseBtn.setEnabled(true);
             });
+            mediaPlayer.setOnSeekCompleteListener(mp -> {
+                pendingSeekUntilMs = 0L;
+                if (!userScrubbing) {
+                    int pos = mp.getCurrentPosition();
+                    seekBar.setProgress(pos);
+                    currentTimeText.setText(NoteFormatters.formatDurationMs(pos));
+                    if (pendingSeekIndex >= 0 && pendingSeekIndex < itemStartsMs.length
+                            && Math.abs(pos - itemStartsMs[pendingSeekIndex]) < 450L) {
+                        applyHighlightIndex(pendingSeekIndex, true);
+                    } else {
+                        updateKaraokeHighlight(pos);
+                    }
+                }
+                pendingSeekIndex = -1;
+            });
             mediaPlayer.setOnCompletionListener(mp -> {
                 handler.removeCallbacks(tickRunnable);
+                pendingSeekUntilMs = 0L;
+                pendingSeekIndex = -1;
                 playPauseBtn.setImageResource(R.drawable.ic_play);
                 playPauseBtn.setContentDescription(getString(R.string.player_play));
                 int dur = mp.getDuration();
@@ -447,14 +560,20 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
         }
     }
 
-    private void seekToAndPlay(long ms) {
+    private void seekToAndPlay(long ms, int tappedIndex) {
         if (mediaPlayer == null || !playerReady) return;
         int clamped = (int) Math.max(0L, Math.min(ms, mediaPlayer.getDuration()));
+        pendingSeekUntilMs = SystemClock.uptimeMillis() + SEEK_GRACE_MS;
+        pendingSeekIndex = tappedIndex;
         try {
             mediaPlayer.seekTo(clamped, MediaPlayer.SEEK_CLOSEST);
             seekBar.setProgress(clamped);
             currentTimeText.setText(NoteFormatters.formatDurationMs(clamped));
-            updateKaraokeHighlight(clamped);
+            if (tappedIndex >= 0) {
+                applyHighlightIndex(tappedIndex, true);
+            } else {
+                updateKaraokeHighlight(clamped);
+            }
             if (!mediaPlayer.isPlaying()) {
                 mediaPlayer.start();
                 if (speedIndex != 0) {
@@ -462,6 +581,7 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
                 }
                 playPauseBtn.setImageResource(R.drawable.ic_pause);
                 playPauseBtn.setContentDescription(getString(R.string.player_pause));
+                handler.removeCallbacks(tickRunnable);
                 handler.post(tickRunnable);
             }
         } catch (IllegalStateException e) {
@@ -474,6 +594,8 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
         try {
             long target = mediaPlayer.getCurrentPosition() + deltaMs;
             int clamped = (int) Math.max(0L, Math.min(target, mediaPlayer.getDuration()));
+            pendingSeekUntilMs = SystemClock.uptimeMillis() + SEEK_GRACE_MS;
+            pendingSeekIndex = -1;
             mediaPlayer.seekTo(clamped, MediaPlayer.SEEK_CLOSEST);
             seekBar.setProgress(clamped);
             currentTimeText.setText(NoteFormatters.formatDurationMs(clamped));
@@ -510,7 +632,13 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
 
     private void updateKaraokeHighlight(long posMs) {
         if (transcriptSpannable == null || itemStartsMs.length == 0) return;
-        int idx = NoteFormatters.findActiveItemIndex(itemStartsMs, itemEndsMs, posMs);
+        int idx = NoteFormatters.findHighlightItemIndex(
+                itemStartsMs, itemEndsMs, posMs, HIGHLIGHT_HOLD_GAP_MS);
+        applyHighlightIndex(idx, false);
+    }
+
+    private void applyHighlightIndex(int idx, boolean allowScrollImmediately) {
+        if (transcriptSpannable == null) return;
         if (idx == lastActiveIndex) return;
 
         transcriptSpannable.removeSpan(activeBgSpan);
@@ -520,23 +648,29 @@ public class NoteDetailActivity extends AppCompatActivity implements RecorderNat
         if (idx >= 0 && idx < spanStarts.length) {
             int st = spanStarts[idx];
             int en = spanEnds[idx];
-            transcriptSpannable.setSpan(activeBgSpan, st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            transcriptSpannable.setSpan(activeFgSpan, st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (st >= 0 && en <= transcriptSpannable.length() && st < en) {
+                transcriptSpannable.setSpan(activeBgSpan, st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                transcriptSpannable.setSpan(activeFgSpan, st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                transcriptView.invalidate();
 
-            if (System.currentTimeMillis() - lastUserScrollMs > USER_SCROLL_PAUSE_MS) {
-                Layout layout = transcriptView.getLayout();
-                if (layout != null) {
-                    int line = layout.getLineForOffset(st);
-                    int lineTop = layout.getLineTop(line) + transcriptView.getTop();
-                    int lineBottom = layout.getLineBottom(line) + transcriptView.getTop();
-                    int scrollY = transcriptScroll.getScrollY();
-                    int viewH = transcriptScroll.getHeight();
-                    if (lineTop < scrollY || lineBottom > scrollY + viewH) {
-                        int targetY = Math.max(0, lineTop - viewH / 3);
-                        transcriptScroll.smoothScrollTo(0, targetY);
+                if (allowScrollImmediately
+                        || System.currentTimeMillis() - lastUserScrollMs > USER_SCROLL_PAUSE_MS) {
+                    Layout layout = transcriptView.getLayout();
+                    if (layout != null) {
+                        int line = layout.getLineForOffset(st);
+                        int lineTop = layout.getLineTop(line) + transcriptView.getTop();
+                        int lineBottom = layout.getLineBottom(line) + transcriptView.getTop();
+                        int scrollY = transcriptScroll.getScrollY();
+                        int viewH = transcriptScroll.getHeight();
+                        if (lineTop < scrollY || lineBottom > scrollY + viewH) {
+                            int targetY = Math.max(0, lineTop - viewH / 3);
+                            transcriptScroll.smoothScrollTo(0, targetY);
+                        }
                     }
                 }
             }
+        } else {
+            transcriptView.invalidate();
         }
     }
 

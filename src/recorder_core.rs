@@ -340,7 +340,16 @@ pub fn has_usable_timestamps(items: &[TimedItem], duration_ms: u64) -> bool {
     if duration_ms <= 500 {
         return true;
     }
-    items.iter().any(|it| it.end_ms > 0)
+    if items.len() <= 2 {
+        return items.iter().any(|it| it.end_ms > 0);
+    }
+    let timed_count = items
+        .iter()
+        .filter(|it| it.start_ms > 0 || it.end_ms > 0)
+        .count();
+    let max_end = items.iter().map(|it| it.end_ms).max().unwrap_or(0);
+    let min_start = items.iter().map(|it| it.start_ms).min().unwrap_or(0);
+    max_end > 0 && timed_count * 2 >= items.len() && max_end > min_start
 }
 
 /// Drops empty items, trims text, clamps bounds to `max(duration_ms, last_end_ms)`,
@@ -982,5 +991,23 @@ mod tests {
         assert_eq!(segs[0].text, "Привет мир.");
         assert_eq!(segs[1].text, "Как");
         assert_eq!(segs[2].text, "дела сегодня");
+    }
+
+    #[test]
+    fn has_usable_timestamps_rejects_degenerate_single_stamp() {
+        let bad = vec![
+            TimedItem { text: "раз".into(), start_ms: 0, end_ms: 0 },
+            TimedItem { text: "два".into(), start_ms: 0, end_ms: 0 },
+            TimedItem { text: "три".into(), start_ms: 0, end_ms: 0 },
+            TimedItem { text: "четыре".into(), start_ms: 0, end_ms: 15_000 },
+        ];
+        assert!(!has_usable_timestamps(&bad, 15_000));
+
+        let rnnt_points = vec![
+            TimedItem { text: "раз".into(), start_ms: 200, end_ms: 200 },
+            TimedItem { text: "два".into(), start_ms: 600, end_ms: 600 },
+            TimedItem { text: "три".into(), start_ms: 1_100, end_ms: 1_100 },
+        ];
+        assert!(has_usable_timestamps(&rnnt_points, 2_000));
     }
 }

@@ -164,4 +164,50 @@ final class NoteFormatters {
         if (posMs <= endsMs[candidate]) return candidate;
         return -1;
     }
+
+    /**
+     * Karaoke highlight lookup that handles both interval timestamps ({@code start < end})
+     * and zero-duration point timestamps ({@code start == end}, common on RNN-T decoders),
+     * while holding the just-spoken word across natural pauses up to {@code holdGapMs}.
+     */
+    static int findHighlightItemIndex(long[] startsMs, long[] endsMs, long posMs, long holdGapMs) {
+        if (startsMs == null || endsMs == null) return -1;
+        int n = Math.min(startsMs.length, endsMs.length);
+        if (n == 0 || posMs < 0L) return -1;
+
+        int lo = 0;
+        int hi = n - 1;
+        int candidate = -1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            if (startsMs[mid] <= posMs) {
+                candidate = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        if (candidate < 0) return -1;
+        if (posMs <= endsMs[candidate]) return candidate;
+
+        long safeHold = Math.max(0L, holdGapMs);
+        boolean pointTimestamp = endsMs[candidate] <= startsMs[candidate];
+        if (pointTimestamp) {
+            if (candidate + 1 < n) {
+                // Hold a point-timestamped word until the next word starts (capped for long silences).
+                long gapToNext = startsMs[candidate + 1] - startsMs[candidate];
+                if (gapToNext <= Math.max(safeHold, 2500L) || posMs - startsMs[candidate] <= safeHold) {
+                    return candidate;
+                }
+            } else if (posMs - startsMs[candidate] <= safeHold) {
+                return candidate;
+            }
+            return -1;
+        }
+
+        if (posMs - endsMs[candidate] <= safeHold) {
+            return candidate;
+        }
+        return -1;
+    }
 }

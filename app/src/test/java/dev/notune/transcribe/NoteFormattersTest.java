@@ -57,4 +57,24 @@ public class NoteFormattersTest {
         assertEquals(-1, NoteFormatters.findActiveItemIndex(starts, ends, 2_601L));
         assertEquals(-1, NoteFormatters.findActiveItemIndex(new long[0], new long[0], 0L));
     }
+
+    @Test public void findHighlightItemIndexHandlesPointTimestampsAndGaps() {
+        // Zero-duration RNN-T point timestamps: hold until next word starts.
+        long[] ptStarts = { 200L, 600L, 1_100L, 5_000L };
+        long[] ptEnds =   { 200L, 600L, 1_100L, 5_000L };
+        assertEquals(-1, NoteFormatters.findHighlightItemIndex(ptStarts, ptEnds, 100L, 1_200L));
+        assertEquals(0, NoteFormatters.findHighlightItemIndex(ptStarts, ptEnds, 350L, 1_200L));
+        assertEquals(1, NoteFormatters.findHighlightItemIndex(ptStarts, ptEnds, 900L, 1_200L));
+        assertEquals(2, NoteFormatters.findHighlightItemIndex(ptStarts, ptEnds, 1_500L, 1_200L));
+        assertEquals(-1, NoteFormatters.findHighlightItemIndex(ptStarts, ptEnds, 3_500L, 1_200L));
+        assertEquals(3, NoteFormatters.findHighlightItemIndex(ptStarts, ptEnds, 5_800L, 1_200L));
+        assertEquals(-1, NoteFormatters.findHighlightItemIndex(ptStarts, ptEnds, 7_000L, 1_200L));
+
+        // Interval timestamps with short and long gaps.
+        long[] starts = { 100L, 600L, 3_500L };
+        long[] ends =   { 400L, 1_000L, 4_000L };
+        assertEquals(0, NoteFormatters.findHighlightItemIndex(starts, ends, 500L, 1_200L));
+        assertEquals(1, NoteFormatters.findHighlightItemIndex(starts, ends, 2_100L, 1_200L));
+        assertEquals(-1, NoteFormatters.findHighlightItemIndex(starts, ends, 2_500L, 1_200L));
+    }
 }

@@ -120,13 +120,11 @@ jobs:
           - **`*-aadct.apk`** (`dev.aadct.transcribe`) — recommended: clean install without Google Play Protect warning; can sit alongside the original app.
           - **`*-notune.apk`** (`dev.notune.transcribe`) — keeps the original package ID for FUTO Keyboard's `privacyWhitelist` (uninstall upstream first; signing keys differ).
 
-          What's new in `v0.3.0-gigaam`:
-          - **Offline Recorder & Synced Notes:** one-tap 16 kHz mono WAV recording (Start / Pause / Stop), live draft transcription during recording, clean final pass on stop (e.g. `GigaAM-v4 E2E` with punctuation/casing), editable titles, search, delete with confirmation.
-          - **Karaoke Playback & Tap-to-Seek:** built-in player (`±5s`, `SeekBar`, speed `1x–2x`), tap any word/segment to jump audio directly to its timestamp, automatic fallback from engine word/token/segment timestamps to adaptive energy-VAD segments.
-          - **Export & Share:** `.txt`, `.md` (with timestamps), and `.srt` subtitles via `FileProvider` (zero extra permissions).
-          - **GigaAM-v4 `Q4_K_M` (144 MB, MIT):** added to *Where to get models* alongside `Q6_K` (198 MB) and `Q8_0` (255 MB).
-          - **Keyboard & UX improvements (MIT re-impl):** double-tap switch-keyboard immediate exit, spacebar slide cursor move, backspace slide-left word delete, `select_transcription` browser overwrite guard, and instant model-status refresh.
-          - **Preserved fork features:** `transcribe-cpp 0.6.0`, `auto_stop` (~2s silence) in voice IME, auto-return to previous keyboard (including async browsers).
+          What's new in `v0.3.1-gigaam` (karaoke & player UI fix):
+          - **Fixed real-time karaoke word highlighting:** `NoteDetailActivity` now mutates the live `TextView` `BufferType.SPANNABLE` buffer instead of a detached `SpannableStringBuilder`, with clear dark/light theme contrast and no `ClickableSpan` color override.
+          - **Fixed tap-to-seek on words:** replaced `LinkMovementMethod` inside `ScrollView` with direct word-hit touch handling, instant highlight on tap, and a short seek-settle grace window so playback does not flicker back.
+          - **Fixed RNN-T point timestamps & short pauses:** `NoteFormatters.findHighlightItemIndex` smoothly tracks both interval and zero-duration (`start == end`) timestamps across natural pauses, and `has_usable_timestamps` rejects degenerate single-stamp arrays.
+          - **Fixed player layout alignment:** centered `-5s / ▶ / +5s` symmetrically with a compact `1x–2x` speed pill on the right, and aligned `Re-transcribe` flush-left with the transcript text.
         files: |
           android_transcribe_app_v${{ env.VERSION_NAME }}-gigaam-aadct.apk
           android_transcribe_app_v${{ env.VERSION_NAME }}-gigaam-notune.apk
